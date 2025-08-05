@@ -61,13 +61,22 @@ function expectChar(
   };
 }
 
+type OkCheckDirResult = {
+  ok: true;
+  dir: string;
+};
+
+type ErrorCheckDirResult = {
+  ok: false;
+  error: string;
+  response: string;
+  dir: string;
+};
+
 async function checkDir(
   dir: string,
   hasPulled: boolean,
-): Promise<
-  | { ok: true; dir: string }
-  | { ok: false; error: string; response: string; dir: string }
-> {
+): Promise<OkCheckDirResult | ErrorCheckDirResult> {
   const shellResult = await execute(`cd ${dir} && git status`);
 
   if (!shellResult.ok) {
@@ -147,14 +156,41 @@ async function checkDir(
 
 const results = await Promise.all(dirs.map((dir) => checkDir(dir, false)));
 
-console.log("Ok:");
-for (const ok of results.filter((x) => x.ok)) {
-  console.log("-", ok.dir);
-}
+if (results.length) {
+  const { okResults, errorResults } = results.reduce(
+    (
+      acc: {
+        okResults: OkCheckDirResult[];
+        errorResults: ErrorCheckDirResult[];
+      },
+      curr,
+    ) => {
+      if (curr.ok) {
+        acc.okResults.push(curr);
+      } else {
+        acc.errorResults.push(curr);
+      }
 
-console.log("Errors:");
-for (const err of results.filter((x) => !x.ok)) {
-  console.log("-", err.dir);
-  console.log("  Error:", JSON.stringify(err.error));
-  console.log("  Response:", JSON.stringify(err.response));
+      return acc;
+    },
+    { okResults: [], errorResults: [] },
+  );
+
+  if (okResults.length) {
+    console.log("Ok:");
+    for (const ok of results.filter((x) => x.ok)) {
+      console.log("-", ok.dir);
+    }
+  }
+
+  if (errorResults.length) {
+    console.log("Errors:");
+    for (const err of results.filter((x) => !x.ok)) {
+      console.log("-", err.dir);
+      console.log("  Error:", JSON.stringify(err.error));
+      console.log("  Response:", JSON.stringify(err.response));
+    }
+  }
+} else {
+  console.log("No results");
 }
